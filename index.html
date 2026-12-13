@@ -32,11 +32,14 @@
     </label>
     <img id="preview" alt="Your meal photo">
     <p style="margin:14px 0 0"><button id="analyze" disabled>Analyze meal</button></p>
-    <p class="muted" id="mode">Demo mode: sample estimate shown until the vision API is connected.</p>
+    <p style="margin:8px 0 0"><button id="sample" style="background:#263528">Try a sample meal (no photo needed)</button></p>
+    <p class="muted" id="mode">Demo mode: sample estimate shown until the vision API is connected. Photos stay on your device — nothing is uploaded.</p>
   </div>
 
   <div class="card" id="result" hidden>
     <h2 id="dish" style="margin-top:0"></h2>
+    <p><span class="badge" id="confidence"></span></p>
+    <p class="muted" id="basis"></p>
     <div class="grid">
       <div><b id="kcal">–</b><span>kcal</span></div>
       <div><b id="protein">–</b><span>protein g</span></div>
@@ -44,10 +47,10 @@
       <div><b id="fat">–</b><span>fat g</span></div>
     </div>
     <p id="tip"></p>
-    <p class="muted">Portion size:
-      <label><input type="radio" name="portion" value="0.5"> Half</label>
-      <label><input type="radio" name="portion" value="1" checked> Regular</label>
-      <label><input type="radio" name="portion" value="1.5"> Large</label>
+    <p class="muted">Portion size (scales calories &amp; macros):
+      <label><input type="radio" name="portion" value="0.5"> Half (~175 g)</label>
+      <label><input type="radio" name="portion" value="1" checked> Regular (~350 g)</label>
+      <label><input type="radio" name="portion" value="1.5"> Large (~525 g)</label>
     </p>
     <p style="margin:14px 0 0"><button id="add">Add to today</button></p>
   </div>
@@ -91,6 +94,8 @@ function render(){
 function showMeal(m){
   $('dish').textContent=m.dish;$('kcal').textContent=m.kcal;$('protein').textContent=m.protein;
   $('carbs').textContent=m.carbs;$('fat').textContent=m.fat;$('tip').textContent='💡 '+m.tip;
+  $('confidence').textContent='Confidence: '+(m.confidence||'—');
+  $('basis').textContent='Estimate basis: '+(m.basis||'food type + visible portion');
   $('result').hidden=false;
 }
 $('photo').addEventListener('change',e=>{
@@ -98,12 +103,14 @@ $('photo').addEventListener('change',e=>{
   $('preview').src=URL.createObjectURL(f); $('preview').style.display='block';
   $('analyze').disabled=false;
 });
+$('sample').addEventListener('click',()=>{$('analyze').disabled=false;$('analyze').click();});
 $('analyze').addEventListener('click',async()=>{
   $('analyze').disabled=true; $('analyze').textContent='Analyzing…';
   // TODO(ship): POST the photo to your vision-model endpoint here and map the JSON
   // {dish,kcal,protein,carbs,fat,tip} into the result card. Never embed an API key in this file.
   await new Promise(r=>setTimeout(r,900));
   pending={dish:'Grilled chicken rice bowl (demo estimate)',kcal:640,protein:42,carbs:68,fat:19,
+    confidence:'Medium (~70%)',basis:'food type + visible portion (~350 g regular serving)',
     tip:'Good protein. Add a side of greens to raise fiber without many calories.'};
   document.querySelector('input[name=portion][value="1"]').checked=true;
   showMeal(pending);
