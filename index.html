@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SnapMeal — Snap your meal, know your day</title>
+<style>
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#0f1410;color:#eef3ee}
+  main{max-width:560px;margin:0 auto;padding:24px 16px 48px}
+  h1{font-size:28px;margin:8px 0 4px} .sub{color:#a9b8aa;margin:0 0 20px}
+  .card{background:#18211a;border:1px solid #263528;border-radius:16px;padding:16px;margin:14px 0}
+  label.drop{display:block;border:2px dashed #3d5a42;border-radius:14px;padding:28px 12px;text-align:center;cursor:pointer}
+  label.drop:hover{border-color:#6fbf7a}
+  img#preview{max-width:100%;border-radius:12px;display:none;margin-top:12px}
+  button{background:#4caf50;color:#fff;border:0;border-radius:10px;padding:12px 18px;font-size:16px;cursor:pointer;width:100%}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
+  .grid b{display:block;font-size:20px}.grid span{font-size:12px;color:#a9b8aa}
+  ul{padding-left:18px} .muted{color:#a9b8aa;font-size:13px}
+  .badge{display:inline-block;background:#263528;border-radius:999px;padding:2px 10px;font-size:12px}
+</style>
+</head>
+<body>
+<main>
+  <span class="badge">Merry Shipmas build · Day 1 MVP</span>
+  <h1>🥗 SnapMeal</h1>
+  <p class="sub">Snap a photo of your meal. AI estimates calories &amp; macros and builds your daily report — no manual logging.</p>
+
+  <div class="card">
+    <label class="drop" for="photo">📷 Tap to take / upload a meal photo
+      <input id="photo" type="file" accept="image/*" capture="environment" hidden>
+    </label>
+    <img id="preview" alt="Your meal photo">
+    <p style="margin:14px 0 0"><button id="analyze" disabled>Analyze meal</button></p>
+    <p class="muted" id="mode">Demo mode: sample estimate shown until the vision API is connected.</p>
+  </div>
+
+  <div class="card" id="result" hidden>
+    <h2 id="dish" style="margin-top:0"></h2>
+    <div class="grid">
+      <div><b id="kcal">–</b><span>kcal</span></div>
+      <div><b id="protein">–</b><span>protein g</span></div>
+      <div><b id="carbs">–</b><span>carbs g</span></div>
+      <div><b id="fat">–</b><span>fat g</span></div>
+    </div>
+    <p id="tip"></p>
+    <p class="muted">Portion size:
+      <label><input type="radio" name="portion" value="0.5"> Half</label>
+      <label><input type="radio" name="portion" value="1" checked> Regular</label>
+      <label><input type="radio" name="portion" value="1.5"> Large</label>
+    </p>
+    <p style="margin:14px 0 0"><button id="add">Add to today</button></p>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Today</h2>
+    <div class="grid">
+      <div><b id="t-kcal">0</b><span>kcal</span></div>
+      <div><b id="t-protein">0</b><span>protein g</span></div>
+      <div><b id="t-carbs">0</b><span>carbs g</span></div>
+      <div><b id="t-fat">0</b><span>fat g</span></div>
+    </div>
+    <div style="background:#263528;border-radius:999px;height:10px;margin:12px 0 4px;overflow:hidden">
+      <div id="goalbar" style="background:#4caf50;height:100%;width:0%"></div>
+    </div>
+    <p class="muted" id="goaltext"></p>
+    <ul id="log"></ul>
+    <p class="muted">Goal: 2,000 kcal/day · Free plan: 3 scans/day · Pro unlocks unlimited scans + weekly report.</p>
+  </div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const GOAL_KCAL=2000;
+// Keyed by local date so a new day starts empty instead of carrying yesterday over.
+const dayKey='snapmeal-'+new Date().toLocaleDateString('en-CA');
+let today=JSON.parse(localStorage.getItem(dayKey)||'[]');
+let pending=null;
+function save(){localStorage.setItem(dayKey,JSON.stringify(today));}
+function render(){
+  const t=today.reduce((a,m)=>({kcal:a.kcal+m.kcal,protein:a.protein+m.protein,carbs:a.carbs+m.carbs,fat:a.fat+m.fat}),{kcal:0,protein:0,carbs:0,fat:0});
+  $('t-kcal').textContent=t.kcal;$('t-protein').textContent=t.protein;$('t-carbs').textContent=t.carbs;$('t-fat').textContent=t.fat;
+  $('goalbar').style.width=Math.min(100,Math.round(t.kcal/GOAL_KCAL*100))+'%';
+  $('goaltext').textContent=t.kcal>=GOAL_KCAL
+    ?`${t.kcal} / ${GOAL_KCAL} kcal — daily goal reached.`
+    :`${t.kcal} / ${GOAL_KCAL} kcal — ${GOAL_KCAL-t.kcal} kcal left today.`;
+  $('log').innerHTML=today.map((m,i)=>`<li>${m.dish} — ${m.kcal} kcal <a href="#" data-del="${i}" style="color:#a9b8aa">✕</a></li>`).join('')||'<li class="muted">No meals yet today.</li>';
+  document.querySelectorAll('[data-del]').forEach(a=>a.addEventListener('click',e=>{
+    e.preventDefault();today.splice(+a.dataset.del,1);save();render();
+  }));
+}
+function showMeal(m){
+  $('dish').textContent=m.dish;$('kcal').textContent=m.kcal;$('protein').textContent=m.protein;
+  $('carbs').textContent=m.carbs;$('fat').textContent=m.fat;$('tip').textContent='💡 '+m.tip;
+  $('result').hidden=false;
+}
+$('photo').addEventListener('change',e=>{
+  const f=e.target.files[0]; if(!f)return;
+  $('preview').src=URL.createObjectURL(f); $('preview').style.display='block';
+  $('analyze').disabled=false;
+});
+$('analyze').addEventListener('click',async()=>{
+  $('analyze').disabled=true; $('analyze').textContent='Analyzing…';
+  // TODO(ship): POST the photo to your vision-model endpoint here and map the JSON
+  // {dish,kcal,protein,carbs,fat,tip} into the result card. Never embed an API key in this file.
+  await new Promise(r=>setTimeout(r,900));
+  pending={dish:'Grilled chicken rice bowl (demo estimate)',kcal:640,protein:42,carbs:68,fat:19,
+    tip:'Good protein. Add a side of greens to raise fiber without many calories.'};
+  document.querySelector('input[name=portion][value="1"]').checked=true;
+  showMeal(pending);
+  $('analyze').textContent='Analyze meal'; $('analyze').disabled=false;
+});
+document.querySelectorAll('input[name=portion]').forEach(r=>r.addEventListener('change',()=>{
+  if(!pending)return;
+  const f=+r.value;
+  showMeal({...pending,kcal:Math.round(pending.kcal*f),protein:Math.round(pending.protein*f),
+    carbs:Math.round(pending.carbs*f),fat:Math.round(pending.fat*f)});
+}));
+$('add').addEventListener('click',()=>{
+  if(!pending)return;
+  const f=+document.querySelector('input[name=portion]:checked').value;
+  today.push({...pending,kcal:Math.round(pending.kcal*f),protein:Math.round(pending.protein*f),
+    carbs:Math.round(pending.carbs*f),fat:Math.round(pending.fat*f)});
+  save();render();
+  pending=null;$('result').hidden=true;
+});
+render();
+</script>
+</body>
+</html>
